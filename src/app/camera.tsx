@@ -1,9 +1,10 @@
 import { CameraView, type CameraType, useCameraPermissions } from 'expo-camera';
-import { Camera, ImagePlus, SwitchCamera } from 'lucide-react-native';
+import { ImagePlus, SwitchCamera } from 'lucide-react-native';
 import React, { useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { CameraPermissionPrompt } from '@/components/wearview/camera-permission-prompt';
 import { FrostCard } from '@/components/wearview/frost-card';
 import { ScreenBackground } from '@/components/wearview/screen-background';
 import { WearViewText } from '@/components/wearview/wearview-text';
@@ -70,23 +71,7 @@ export default function CameraScreen() {
   }
 
   if (!permission.granted) {
-    return (
-      <ScreenBackground>
-        <SafeAreaView style={styles.permissionLayout}>
-          <FrostCard style={styles.permissionCard}>
-            <Camera color={AppTheme.colors.accent} size={28} strokeWidth={2.2} />
-            <WearViewText variant="sectionTitle">Camera permission required</WearViewText>
-            <WearViewText variant="bodySm" color={AppTheme.colors.textSecondary}>
-              WearView opens directly into the live fitting flow, so camera access is required to
-              render previews and local captures.
-            </WearViewText>
-            <Pressable onPress={requestPermission} style={({ pressed }) => [styles.primaryButton, pressed && styles.buttonPressed]}>
-              <WearViewText variant="button">Grant camera access</WearViewText>
-            </Pressable>
-          </FrostCard>
-        </SafeAreaView>
-      </ScreenBackground>
-    );
+    return <CameraPermissionPrompt onRequestPermission={requestPermission} />;
   }
 
   return (
@@ -134,15 +119,6 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  permissionLayout: {
-    flex: 1,
-    justifyContent: 'center',
-    paddingHorizontal: Spacing.lg,
-  },
-  permissionCard: {
-    gap: Spacing.md,
-    padding: Spacing.xl,
   },
   frameGuides: {
     ...StyleSheet.absoluteFillObject,
@@ -212,17 +188,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: AppTheme.colors.primary,
-  },
-  primaryButton: {
-    minHeight: 54,
-    borderRadius: Radius.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: AppTheme.colors.primary,
-    marginTop: Spacing.sm,
-  },
-  buttonPressed: {
-    opacity: 0.88,
-    transform: [{ scale: 0.99 }],
   },
 });
