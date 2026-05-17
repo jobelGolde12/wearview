@@ -1,7 +1,7 @@
 import { CameraView, type CameraType, useCameraPermissions } from 'expo-camera';
-import { Camera, FlipHorizontal2, ImagePlus, Layers2, ScanLine, Shirt, Sparkles } from 'lucide-react-native';
+import { Camera, ImagePlus, SwitchCamera } from 'lucide-react-native';
 import React, { useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { FrostCard } from '@/components/wearview/frost-card';
@@ -12,13 +12,6 @@ import { runMockFittingPipeline } from '@/features/ai-models/mock-fitting-pipeli
 import { persistCapturedFrame } from '@/services/offline-storage/capture-storage';
 import { useCameraStore } from '@/store/use-camera-store';
 import { useFittingStore } from '@/store/use-fitting-store';
-
-const overlaySteps = [
-  { icon: ScanLine, label: 'Torso mask', value: 'active' },
-  { icon: Sparkles, label: 'Pose anchors', value: 'tracking' },
-  { icon: Shirt, label: 'Garment fit', value: 'mocked' },
-  { icon: Layers2, label: 'AR overlay', value: 'composited' },
-] as const;
 
 export default function CameraScreen() {
   const cameraRef = useRef<CameraView | null>(null);
@@ -99,52 +92,31 @@ export default function CameraScreen() {
   return (
     <ScreenBackground>
       <SafeAreaView style={styles.container}>
-        <View style={styles.cameraShell}>
-          <CameraView ref={cameraRef} style={StyleSheet.absoluteFill} facing={facing} />
+        <CameraView ref={cameraRef} style={StyleSheet.absoluteFill} facing={facing} />
 
-          <View pointerEvents="none" style={styles.overlayFrame}>
-            <View style={styles.scanHeader}>
-              <WearViewText variant="eyebrow" color={AppTheme.colors.accent}>
-                Live fitting session
-              </WearViewText>
-              <WearViewText variant="mono">mode={facing} device={Platform.OS}</WearViewText>
-            </View>
-
-            <View style={styles.frameGuides}>
-              <View style={[styles.guideCorner, styles.topLeft]} />
-              <View style={[styles.guideCorner, styles.topRight]} />
-              <View style={[styles.guideCorner, styles.bottomLeft]} />
-              <View style={[styles.guideCorner, styles.bottomRight]} />
-            </View>
-
-            <FrostCard style={styles.metricsPanel}>
-              {overlaySteps.map(({ icon: Icon, label, value }) => (
-                <View key={label} style={styles.metricRow}>
-                  <View style={styles.metricLabel}>
-                    <Icon color={AppTheme.colors.accent} size={16} strokeWidth={2.2} />
-                    <WearViewText variant="label">{label}</WearViewText>
-                  </View>
-                  <WearViewText variant="mono">{value}</WearViewText>
-                </View>
-              ))}
-            </FrostCard>
-          </View>
+        <View pointerEvents="none" style={styles.frameGuides}>
+          <View style={[styles.guideCorner, styles.topLeft]} />
+          <View style={[styles.guideCorner, styles.topRight]} />
+          <View style={[styles.guideCorner, styles.bottomLeft]} />
+          <View style={[styles.guideCorner, styles.bottomRight]} />
         </View>
 
         <View style={styles.controls}>
-          <Pressable onPress={() => setFacing((current) => (current === 'front' ? 'back' : 'front'))} style={({ pressed }) => [styles.controlButton, pressed && styles.buttonPressed]}>
-            <FlipHorizontal2 color={AppTheme.colors.text} size={18} strokeWidth={2.2} />
-            <WearViewText variant="label">Flip</WearViewText>
+          <Pressable
+            accessibilityLabel="Switch camera"
+            onPress={() => setFacing((current) => (current === 'front' ? 'back' : 'front'))}
+            style={({ pressed }) => [styles.controlButton, pressed && styles.buttonPressed]}>
+            <SwitchCamera color={AppTheme.colors.text} size={22} strokeWidth={2.2} />
           </Pressable>
 
-          <Pressable onPress={capturePreview} style={({ pressed }) => [styles.captureButton, pressed && styles.buttonPressed]}>
+          <Pressable
+            accessibilityLabel="Capture look"
+            onPress={capturePreview}
+            style={({ pressed }) => [styles.captureButton, pressed && styles.buttonPressed]}>
             {isSaving ? (
               <ActivityIndicator color={AppTheme.colors.text} />
             ) : (
-              <>
-                <ImagePlus color={AppTheme.colors.text} size={20} strokeWidth={2.2} />
-                <WearViewText variant="button">Capture look</WearViewText>
-              </>
+              <ImagePlus color={AppTheme.colors.text} size={24} strokeWidth={2.2} />
             )}
           </Pressable>
         </View>
@@ -156,10 +128,7 @@ export default function CameraScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.sm,
-    paddingBottom: Spacing.xl,
-    gap: Spacing.lg,
+    backgroundColor: '#000000',
   },
   centered: {
     flex: 1,
@@ -175,24 +144,8 @@ const styles = StyleSheet.create({
     gap: Spacing.md,
     padding: Spacing.xl,
   },
-  cameraShell: {
-    flex: 1,
-    borderRadius: Radius.xl,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: AppTheme.colors.border,
-    backgroundColor: '#030712',
-  },
-  overlayFrame: {
-    ...StyleSheet.absoluteFillObject,
-    justifyContent: 'space-between',
-    padding: Spacing.lg,
-  },
-  scanHeader: {
-    gap: Spacing.xs,
-  },
   frameGuides: {
-    flex: 1,
+    ...StyleSheet.absoluteFillObject,
   },
   guideCorner: {
     position: 'absolute',
@@ -228,45 +181,36 @@ const styles = StyleSheet.create({
     borderBottomWidth: 3,
     borderBottomRightRadius: Radius.lg,
   },
-  metricsPanel: {
-    gap: Spacing.sm,
-    padding: Spacing.md,
-  },
-  metricRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: Spacing.sm,
-  },
-  metricLabel: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-  },
   controls: {
-    flexDirection: 'row',
+    position: 'absolute',
+    top: '50%',
+    right: Spacing.lg,
+    transform: [{ translateY: -67 }],
+    flexDirection: 'column',
+    alignItems: 'center',
     gap: Spacing.md,
   },
   controlButton: {
-    flex: 1,
-    minHeight: 56,
+    width: 58,
+    height: 58,
     borderRadius: Radius.full,
-    borderWidth: 1,
-    borderColor: AppTheme.colors.border,
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.95)',
     alignItems: 'center',
     justifyContent: 'center',
-    flexDirection: 'row',
-    gap: Spacing.sm,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: 'transparent',
+    shadowColor: '#000000',
+    shadowOpacity: 0.45,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 10,
   },
   captureButton: {
-    flex: 1.5,
-    minHeight: 56,
+    width: 76,
+    height: 76,
     borderRadius: Radius.full,
     alignItems: 'center',
     justifyContent: 'center',
-    flexDirection: 'row',
-    gap: Spacing.sm,
     backgroundColor: AppTheme.colors.primary,
   },
   primaryButton: {
