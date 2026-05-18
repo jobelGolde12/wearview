@@ -49,7 +49,7 @@ export function CameraPermissionPrompt({ onRequestPermission }: CameraPermission
         ])
       ),
     ]).start();
-  }, []);
+  }, [fadeAnim, scaleAnim, cameraRotateAnim]);
 
   const handlePressIn = () => {
     Animated.spring(buttonScaleAnim, {

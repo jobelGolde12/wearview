@@ -1,16 +1,21 @@
 import { CameraView, type CameraType, useCameraPermissions } from 'expo-camera';
-import { ImagePlus, SwitchCamera } from 'lucide-react-native';
-import React, { useRef, useState } from 'react';
+import { SwitchCamera } from 'lucide-react-native';
+import React, { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AlignmentFeedbackPanel } from '@/components/camera/alignment-feedback';
+import { CameraAlignmentOverlay } from '@/components/camera/camera-alignment-overlay';
+import { PhotoAdjustmentOverlay } from '@/components/camera/photo-adjustment-overlay';
+import { PhotoUploadButton } from '@/components/camera/photo-upload-button';
+import { SmartCaptureButton } from '@/components/camera/smart-capture-button';
 import { CameraPermissionPrompt } from '@/components/wearview/camera-permission-prompt';
-import { FrostCard } from '@/components/wearview/frost-card';
 import { ScreenBackground } from '@/components/wearview/screen-background';
-import { WearViewText } from '@/components/wearview/wearview-text';
 import { AppTheme, Radius, Spacing } from '@/constants/theme';
 import { runMockFittingPipeline } from '@/features/ai-models/mock-fitting-pipeline';
 import { persistCapturedFrame } from '@/services/offline-storage/capture-storage';
+import { useCameraGuidance } from '@/hooks/use-camera-guidance';
+import { usePhotoAdjustment } from '@/hooks/use-photo-adjustment';
 import { useCameraStore } from '@/store/use-camera-store';
 import { useFittingStore } from '@/store/use-fitting-store';
 
@@ -23,13 +28,36 @@ export default function CameraScreen() {
   const setPipelineMetrics = useCameraStore((state) => state.setPipelineMetrics);
   const addSession = useFittingStore((state) => state.addSession);
 
-  const capturePreview = async () => {
-    if (!cameraRef.current || isSaving) {
+  const {
+    isFitDetected,
+    fitConfidence,
+    currentFeedback,
+    canCapture,
+    triggerCaptureHaptic,
+  } = useCameraGuidance();
+
+  const {
+    photoUri,
+    translationX,
+    translationY,
+    scale,
+    rotation,
+    composedGesture,
+    pickImage,
+    confirmAndSave,
+    cancelAdjustment,
+    resetPhoto,
+  } = usePhotoAdjustment();
+
+  const capturePreview = useCallback(async () => {
+    if (!cameraRef.current || isSaving || !canCapture) {
       return;
     }
 
     try {
       setIsSaving(true);
+      triggerCaptureHaptic();
+
       const photo = await cameraRef.current.takePictureAsync({
         quality: 0.7,
       });
@@ -58,7 +86,12 @@ export default function CameraScreen() {
     } finally {
       setIsSaving(false);
     }
-  };
+  }, [canCapture, isSaving, triggerCaptureHaptic, facing, setLatestCapture, setPipelineMetrics, addSession]);
+
+  const handleConfirmPhoto = useCallback(() => {
+    if (!photoUri) return;
+    confirmAndSave();
+  }, [photoUri, confirmAndSave]);
 
   if (!permission) {
     return (
@@ -74,39 +107,58 @@ export default function CameraScreen() {
     return <CameraPermissionPrompt onRequestPermission={requestPermission} />;
   }
 
+  if (photoUri) {
+    return (
+      <PhotoAdjustmentOverlay
+        photoUri={photoUri}
+        translationX={translationX}
+        translationY={translationY}
+        scale={scale}
+        rotation={rotation}
+        gesture={composedGesture}
+        fitConfidence={fitConfidence}
+        isFitDetected={isFitDetected}
+        onConfirm={handleConfirmPhoto}
+        onReset={resetPhoto}
+      />
+    );
+  }
+
   return (
-    <ScreenBackground>
-      <SafeAreaView style={styles.container}>
-        <CameraView ref={cameraRef} style={StyleSheet.absoluteFill} facing={facing} />
+    <SafeAreaView style={styles.container}>
+      <CameraView ref={cameraRef} style={StyleSheet.absoluteFill} facing={facing} />
 
-        <View pointerEvents="none" style={styles.frameGuides}>
-          <View style={[styles.guideCorner, styles.topLeft]} />
-          <View style={[styles.guideCorner, styles.topRight]} />
-          <View style={[styles.guideCorner, styles.bottomLeft]} />
-          <View style={[styles.guideCorner, styles.bottomRight]} />
-        </View>
+      <CameraAlignmentOverlay
+        isFitDetected={isFitDetected}
+        fitConfidence={fitConfidence}
+      />
 
-        <View style={styles.controls}>
-          <Pressable
-            accessibilityLabel="Switch camera"
-            onPress={() => setFacing((current) => (current === 'front' ? 'back' : 'front'))}
-            style={({ pressed }) => [styles.controlButton, pressed && styles.buttonPressed]}>
-            <SwitchCamera color={AppTheme.colors.text} size={22} strokeWidth={2.2} />
-          </Pressable>
+      <AlignmentFeedbackPanel
+        feedback={currentFeedback}
+        isFitDetected={isFitDetected}
+      />
 
-          <Pressable
-            accessibilityLabel="Capture look"
-            onPress={capturePreview}
-            style={({ pressed }) => [styles.captureButton, pressed && styles.buttonPressed]}>
-            {isSaving ? (
-              <ActivityIndicator color={AppTheme.colors.text} />
-            ) : (
-              <ImagePlus color={AppTheme.colors.text} size={24} strokeWidth={2.2} />
-            )}
-          </Pressable>
-        </View>
-      </SafeAreaView>
-    </ScreenBackground>
+      <View style={styles.controls}>
+        <Pressable
+          accessibilityLabel="Switch camera"
+          onPress={() => setFacing((current) => (current === 'front' ? 'back' : 'front'))}
+          style={({ pressed }) => [styles.controlButton, pressed && styles.buttonPressed]}>
+          <SwitchCamera color={AppTheme.colors.text} size={22} strokeWidth={2.2} />
+        </Pressable>
+      </View>
+
+      <SmartCaptureButton
+        isEnabled={canCapture}
+        fitConfidence={fitConfidence}
+        onPress={capturePreview}
+      />
+
+      <PhotoUploadButton
+        onPickImage={pickImage}
+        onCancel={cancelAdjustment}
+        isUploading={false}
+      />
+    </SafeAreaView>
   );
 }
 
@@ -120,48 +172,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  frameGuides: {
-    ...StyleSheet.absoluteFillObject,
-  },
-  guideCorner: {
-    position: 'absolute',
-    width: 42,
-    height: 42,
-    borderColor: AppTheme.colors.accent,
-  },
-  topLeft: {
-    top: Spacing.xxxl,
-    left: Spacing.md,
-    borderLeftWidth: 3,
-    borderTopWidth: 3,
-    borderTopLeftRadius: Radius.lg,
-  },
-  topRight: {
-    top: Spacing.xxxl,
-    right: Spacing.md,
-    borderRightWidth: 3,
-    borderTopWidth: 3,
-    borderTopRightRadius: Radius.lg,
-  },
-  bottomLeft: {
-    bottom: Spacing.xxl,
-    left: Spacing.md,
-    borderLeftWidth: 3,
-    borderBottomWidth: 3,
-    borderBottomLeftRadius: Radius.lg,
-  },
-  bottomRight: {
-    bottom: Spacing.xxl,
-    right: Spacing.md,
-    borderRightWidth: 3,
-    borderBottomWidth: 3,
-    borderBottomRightRadius: Radius.lg,
-  },
   controls: {
     position: 'absolute',
     top: '50%',
     right: Spacing.lg,
-    transform: [{ translateY: -67 }],
+    transform: [{ translateY: -29 }],
     flexDirection: 'column',
     alignItems: 'center',
     gap: Spacing.md,
@@ -181,12 +196,8 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     elevation: 10,
   },
-  captureButton: {
-    width: 76,
-    height: 76,
-    borderRadius: Radius.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: AppTheme.colors.primary,
+  buttonPressed: {
+    opacity: 0.88,
+    transform: [{ scale: 0.99 }],
   },
 });
